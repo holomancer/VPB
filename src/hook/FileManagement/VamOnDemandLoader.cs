@@ -107,7 +107,7 @@ namespace VPB
         private static MethodInfo s_VamGetPackageMethod;
         private static bool s_VamGetPackageMethodResolved;
 
-        private static bool IsUidAlreadyRegisteredInVam(string uid)
+        internal static bool IsUidAlreadyRegisteredInVam(string uid)
         {
             if (string.IsNullOrEmpty(uid)) return false;
             try
@@ -573,7 +573,7 @@ namespace VPB
         private static readonly Dictionary<string, long> s_LastFailedAttemptTicksByUid =
             new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         private static readonly object s_FailedLock = new object();
-        private const long FailedRetryCooldownMs = 30000; // 30s
+        internal const long FailedRetryCooldownMs = 30000; // 30s
         private static readonly HashSet<string> s_StartupDeferredScriptUidsLogged =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly object s_StartupDeferredLock = new object();
@@ -2137,6 +2137,21 @@ namespace VPB
             }
         }
 
+        /// <summary>
+        /// A copy of what VPB itself tracks: the uids it registered on demand this session and the
+        /// time of each uid's last failed attempt. This is VPB's record, not "VaM sees it" (that is
+        /// <see cref="IsUidAlreadyRegisteredInVam"/>, a per-uid probe).
+        /// </summary>
+        internal static OnDemandSnapshot SnapshotState()
+        {
+            var s = new OnDemandSnapshot();
+            lock (s_RegisteredLock)
+                s.RegisteredOnDemand = new HashSet<string>(s_RegisteredOnDemand, StringComparer.OrdinalIgnoreCase);
+            lock (s_FailedLock)
+                s.LastFailedTicks = new Dictionary<string, long>(s_LastFailedAttemptTicksByUid, StringComparer.OrdinalIgnoreCase);
+            return s;
+        }
+
         private static bool WasRecentFailure(string uid)
         {
             if (string.IsNullOrEmpty(uid)) return false;
@@ -2786,5 +2801,12 @@ namespace VPB
             }
             return null;
         }
+    }
+
+    /// <summary>A copy of VamOnDemandLoader's own tracking (see SnapshotState).</summary>
+    internal sealed class OnDemandSnapshot
+    {
+        public HashSet<string> RegisteredOnDemand;
+        public Dictionary<string, long> LastFailedTicks;
     }
 }

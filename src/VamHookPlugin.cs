@@ -960,6 +960,7 @@ namespace VPB
             VpbPerfDiag.RefreshCache();
             VamStartupProfiler.RefreshCache();
             VamOnDemandLoader.DrainMainThreadQueue();
+            try { VpbMcpHost.Tick(); } catch (Exception ex) { LogUtil.LogError("[VPB] MCP tool step failed: " + ex.Message); }
             VpbCompanionServer.PumpMainThread();
             VamOnDemandLoader.TickRefreshSimHold();
             VamLoadPerfHooks.Tick();
