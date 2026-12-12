@@ -2353,9 +2353,26 @@ namespace VPB
 			// Also scan all strings for dependencies (catches local/custom references and embedded deps)
 			DependencyExtractor.ScanAllStringsForDependencies(jc, depends);
 		}
+		/// <summary>Why <see cref="InstallSelf(out InstallOutcome)"/> did or did not move the package.</summary>
+		internal enum InstallOutcome { Moved, AlreadyLoaded, TargetExists, DirectoryInTheWay, Failed }
+
+		/// <summary>Why <see cref="UninstallSelf(out UninstallOutcome)"/> did or did not move the package.</summary>
+		internal enum UninstallOutcome { Moved, NotLoaded, TargetExists, Failed }
+
+		/// <summary>One package an install visited: where it was, where it is now, and why.</summary>
+		internal sealed class InstallRecord
+		{
+			internal string Uid, From, To;
+			internal InstallOutcome Outcome;
+		}
+
 		internal sealed class InstallLogCounts
 		{
 			internal int Visited, Moved, Unchanged, Failed, Missing;
+			/// <summary>When set, every package visited is recorded here (callers that report moves).</summary>
+			internal List<InstallRecord> Records;
+			/// <summary>When set, every dependency reference that resolved to no package.</summary>
+			internal List<string> MissingDependencies;
 
 			internal void LogSummary(string context, bool completed, long elapsedMs, bool logUnchanged = false)
 			{
@@ -2407,11 +2424,15 @@ namespace VPB
 			}
 		}
 
-		private bool InstallSelfForOperation(List<string> outMovedPackageUids, InstallLogCounts counts)
+		internal bool InstallSelfForOperation(List<string> outMovedPackageUids, InstallLogCounts counts)
 		{
 			counts.Visited++;
-			bool failed;
-			bool moved = InstallSelf(out failed);
+			string from = this.Path;
+			InstallOutcome outcome;
+			bool moved = InstallSelf(out outcome);
+			bool failed = outcome == InstallOutcome.Failed || outcome == InstallOutcome.DirectoryInTheWay;
+			if (counts.Records != null)
+				counts.Records.Add(new InstallRecord { Uid = Uid, From = from, To = this.Path, Outcome = outcome });
 			if (failed) counts.Failed++;
 			else if (moved) counts.Moved++;
 			else counts.Unchanged++;
@@ -2443,6 +2464,7 @@ namespace VPB
 						else
 						{
 							counts.Missing++;
+							if (counts.MissingDependencies != null) counts.MissingDependencies.Add(key);
 							VPBLogger.Files.LogWarning("Missing dependency requester=" + Uid + " dependency=" + key, false);
 						}
 					}
@@ -2458,13 +2480,14 @@ namespace VPB
 		}
 		public bool InstallSelf()
 		{
-			bool failed;
-			return InstallSelf(out failed);
+			InstallOutcome outcome;
+			return InstallSelf(out outcome);
 		}
 
-		private bool InstallSelf(out bool failed)
+		/// <summary>Moves this package into AddonPackages; outcome says why it did or did not.</summary>
+		internal bool InstallSelf(out InstallOutcome outcome)
 		{
-			failed = false;
+			outcome = InstallOutcome.AlreadyLoaded;
 			if (this.Path.StartsWith("AddonPackages/")) return false;
 
 			string linkvar = null;
@@ -2477,13 +2500,15 @@ namespace VPB
 				linkvar = "AddonPackages/" + System.IO.Path.GetFileName(this.Path);
 			}
 
+			outcome = InstallOutcome.TargetExists;
 			if (File.Exists(linkvar)) return false;
 			if (Directory.Exists(linkvar))// A directory with the same name may exist
             {
 				LogUtil.LogError("InstallSelf " + this.Path+" exist directory with same name");
-				failed = true;
+				outcome = InstallOutcome.DirectoryInTheWay;
 				return false;
             }
+			outcome = InstallOutcome.Failed;
 
 			if (VPBLogger.Verbose) LogUtil.Log($"Installing package: {Uid} from {this.Path} to {linkvar}");
 
@@ -2497,7 +2522,6 @@ namespace VPB
 			catch (Exception ex)
 			{
 				LogUtil.LogError($"InstallSelf: Failed to create directory {dir}: {ex.Message}");
-				failed = true;
 				return false;
 			}
 
@@ -2513,7 +2537,6 @@ namespace VPB
 			catch (Exception ex)
 			{
 				LogUtil.LogError($"InstallSelf: Failed to install {Uid} from {sourcePath} to {linkvar}: {ex.Message}");
-				failed = true;
 				try { if (File.Exists(tempTarget)) File.Delete(tempTarget); } catch { }
 				return false;
 			}
@@ -2532,6 +2555,7 @@ namespace VPB
 			FileInfo info = new FileInfo(linkvar);
 			if (info != null)
 				info.Refresh();
+			outcome = InstallOutcome.Moved;
 			return true;
 		}
 
@@ -2545,17 +2569,27 @@ namespace VPB
 
 		public bool UninstallSelf()
         {
+			UninstallOutcome outcome;
+			return UninstallSelf(out outcome);
+		}
+
+		/// <summary>Moves this package back to AllPackages; outcome says why it did or did not.</summary>
+		internal bool UninstallSelf(out UninstallOutcome outcome)
+        {
+			outcome = UninstallOutcome.NotLoaded;
 			if (!this.Path.StartsWith("AddonPackages/"))
             {
 				LogUtil.LogError("Uninstall From AddonPackages "+this.Path);
 				return false;
             }
 			string linkvar = "AllPackages" + this.Path.Substring("AddonPackages".Length);
+			outcome = UninstallOutcome.TargetExists;
 			if (File.Exists(linkvar))
             {
 				LogUtil.LogError("Uninstall From AddonPackages Exists "+this.Path);
 				return false;
 			}
+			outcome = UninstallOutcome.Failed;
 			// Move the file
 			string dir = System.IO.Path.GetDirectoryName(linkvar);
 			if (!Directory.Exists(dir))
@@ -2565,6 +2599,7 @@ namespace VPB
 			FileInfo info = new FileInfo(linkvar);
             if (info != null)
                 info.Refresh();
+			outcome = UninstallOutcome.Moved;
             return true;
 		}
 	}
