@@ -208,6 +208,29 @@ namespace VPB
         }
 
         /// <summary>
+        /// A merged preset from leaf snapshots (2 or more; null otherwise), as the quick-filter panel's Merge
+        /// makes it; the caller adds it with QuickFilterSettings.AddFilter.
+        /// </summary>
+        public static QuickFilterEntry CreateMerged(string name, List<QuickFilterEntry> leaves)
+        {
+            if (leaves == null || leaves.Count < 2) return null;
+            var entry = new QuickFilterEntry();
+            entry.Name = string.IsNullOrEmpty(name) ? "Merged" : name;
+            entry.MergeMembers = leaves;
+            // Visual: blend toward teal so merged rows scan differently (von Restorff).
+            entry.ButtonColor = new Color(0.14f, 0.28f, 0.30f, 1f);
+            entry.TextColor = Color.white;
+            // Seed browse fields from first leaf; ApplyQuickFilterState OR-combines all leaves.
+            QuickFilterEntry first = leaves[0];
+            if (first != null)
+            {
+                entry.CategoryPath = first.CategoryPath;
+                entry.CategoryTitle = first.CategoryTitle;
+            }
+            return entry;
+        }
+
+        /// <summary>
         /// Flatten merge sources into leaf snapshots (cap). Nested merges expand.
         /// </summary>
         public static void CollectMergeLeaves(QuickFilterEntry src, List<QuickFilterEntry> into, int maxLeaves)

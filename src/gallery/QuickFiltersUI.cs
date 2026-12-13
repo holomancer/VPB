@@ -2558,7 +2558,7 @@ namespace VPB
             FinishCreateMergedPreset(name, leaves);
         }
 
-        private static string BuildMergeNameFromSelection(List<QuickFilterEntry> selected)
+        internal static string BuildMergeNameFromSelection(List<QuickFilterEntry> selected)
         {
             if (selected == null || selected.Count == 0) return "Merged";
             var parts = new List<string>();
@@ -2575,20 +2575,8 @@ namespace VPB
 
         private void FinishCreateMergedPreset(string name, List<QuickFilterEntry> leaves)
         {
-            if (leaves == null || leaves.Count < 2) return;
-            var entry = new QuickFilterEntry();
-            entry.Name = string.IsNullOrEmpty(name) ? "Merged" : name;
-            entry.MergeMembers = leaves;
-            // Visual: blend toward teal so merged rows scan differently (von Restorff).
-            entry.ButtonColor = new Color(0.14f, 0.28f, 0.30f, 1f);
-            entry.TextColor = Color.white;
-            // Seed browse fields from first leaf; ApplyQuickFilterState OR-combines all leaves.
-            QuickFilterEntry first = leaves[0];
-            if (first != null)
-            {
-                entry.CategoryPath = first.CategoryPath;
-                entry.CategoryTitle = first.CategoryTitle;
-            }
+            QuickFilterEntry entry = QuickFilterEntry.CreateMerged(name, leaves);
+            if (entry == null) return;
             QuickFilterSettings.Instance.AddFilter(entry);
             mergeMode = false;
             mergeSelection.Clear();
