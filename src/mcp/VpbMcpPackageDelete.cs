@@ -437,20 +437,50 @@ namespace VPB
                     if (uid != null && ClearAutoInstallEntries(uid)) { changed.Add(uid); continue; }
                 }
                 if (uid == null) { notFound.Add(id); continue; }
-                GalleryPanel.AutoInstallStep step = GalleryPanel.SetPackageAutoInstall(uid, on);
+                // exactFile: the package named, never the version VPB's force-latest resolver picks.
+                GalleryPanel.AutoInstallStep step = GalleryPanel.SetPackageAutoInstall(uid, on, true);
                 if (step.ScanWhitelist) whitelistDirty = true;
                 // VPB's own path needs the file; with it gone, clear the entries directly.
                 bool cleared = !on && ClearAutoInstallEntries(uid);
                 (step.Any || cleared ? changed : unchanged).Add(uid);
             }
-            bool saved = true;
+            // VPB logs a failed write of each list and carries on: read every list it wrote back.
+            var unsaved = new List<string>();
             if (changed.Count > 0)
             {
                 AutoLoadPackagesManager.Instance.Save();
-                saved = OnDisk(AutoLoadFile, changed, on);
+                if (!OnDisk(AutoLoadFile, changed, on)) unsaved.Add("auto-load list");
+                if (!AutoInstallFileMatches(changed)) unsaved.Add("AutoInstall list");
             }
-            if (whitelistDirty) ScanWhitelistManager.Instance.Save();
-            return Changes(changed, unchanged, notFound, "next_start", saved, "auto-load list");
+            if (whitelistDirty)
+            {
+                ScanWhitelistManager.Instance.Save();
+                if (!ScanWhitelistManager.Instance.FileMatchesMemory()) unsaved.Add("scan whitelist");
+            }
+            return Changes(changed, unchanged, notFound, "next_start", unsaved.Count == 0,
+                string.Join(" and ", unsaved.ToArray()));
+        }
+
+        /// <summary>AutoInstall.txt agrees with VPB's AutoInstall list in memory for each key.</summary>
+        private static bool AutoInstallFileMatches(List<string> keys)
+        {
+            try
+            {
+                var onDisk = new HashSet<string>();
+                string path = GlobalInfo.AutoInstallPath;
+                if (File.Exists(path))
+                {
+                    // VPB writes it with JsonUtility: {"names":[...]}.
+                    JSONArray names = JSON.Parse(File.ReadAllText(path))["names"] as JSONArray;
+                    if (names == null) return false;
+                    foreach (JSONNode n in names) onDisk.Add(n.Value);
+                }
+                else if (Directory.Exists(path)) return false;
+                HashSet<string> live = FileEntry.AutoInstallLookup;
+                foreach (string k in keys) if (onDisk.Contains(k) != live.Contains(k)) return false;
+                return true;
+            }
+            catch { return false; }
         }
 
         private static VamMcpTools.Result Changes(List<string> changed, List<string> unchanged, List<string> notFound,

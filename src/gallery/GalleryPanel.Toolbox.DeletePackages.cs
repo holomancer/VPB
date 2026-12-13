@@ -998,9 +998,19 @@ namespace VPB
 
         internal static string ResolveVarPathForUid(string uid)
         {
+            return ResolveVarPathForUid(uid, false);
+        }
+
+        /// <summary>
+        /// The .var file for <paramref name="uid"/>. With <paramref name="exact"/> the package is looked up by
+        /// its own uid (FileManager.GetPackage); otherwise through VPB's dependency resolver, which its
+        /// force-latest setting can turn into another version.
+        /// </summary>
+        internal static string ResolveVarPathForUid(string uid, bool exact)
+        {
             try
             {
-                var pkg = FileManager.GetPackageForDependency(uid, false);
+                var pkg = exact ? FileManager.GetPackage(uid, false) : FileManager.GetPackageForDependency(uid, false);
                 if (pkg != null && !string.IsNullOrEmpty(pkg.Path))
                 {
                     string p = pkg.Path.Replace('\\', '/');

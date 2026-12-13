@@ -385,6 +385,13 @@ namespace VPB
         /// </summary>
         internal static AutoInstallStep SetPackageAutoInstall(string uid, bool on)
         {
+            return SetPackageAutoInstall(uid, on, false);
+        }
+
+        /// <param name="exactFile">Mark the file of exactly <paramref name="uid"/>; VPB's dependency
+        /// resolver (the toolbox's path) can redirect it to the newest version under force-latest.</param>
+        internal static AutoInstallStep SetPackageAutoInstall(string uid, bool on, bool exactFile)
+        {
             var step = new AutoInstallStep();
             string caller = on ? "TboxAutoInstallSelectedPackages" : "TboxDisableAutoInstallSelectedPackages";
             try
@@ -399,7 +406,7 @@ namespace VPB
                 LogUtil.LogError("[VPB] " + caller + " ScanWhitelist " + uid + ": " + ex.Message);
             }
 
-            string path = ResolveVarPathForUid(uid);
+            string path = ResolveVarPathForUid(uid, exactFile);
             if (string.IsNullOrEmpty(path)) return step;
 
             try
