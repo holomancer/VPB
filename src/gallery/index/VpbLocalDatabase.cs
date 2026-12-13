@@ -7284,7 +7284,7 @@ namespace VPB
             ctx.NameBindValues = new List<string>();
             ctx.SearchInt64BindValues = new List<long>();
             ctx.SearchTimeAndFragment = "";
-            AppendGallerySearchQueryToWhere(ctx, searchQuery ?? GallerySearchQuery.Empty, categoryTitle, ctx.IsEverything);
+            AppendGallerySearchQueryToWhere(ref ctx, searchQuery ?? GallerySearchQuery.Empty, categoryTitle, ctx.IsEverything);
 
             // path exclusions
             ctx.ExclusionBindValues = new List<string>();
