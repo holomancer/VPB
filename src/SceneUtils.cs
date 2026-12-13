@@ -993,7 +993,7 @@ namespace VPB
         /// One-pass scan of scene/preset text: raw package UIDs + optional plugin-host UIDs.
         /// Avoids a second full ReadToEnd on large scenes (Enjoying Joy ~6MB).
         /// </summary>
-        static void CollectPackageUidsFromContent(string content, HashSet<string> result, HashSet<string> pluginHostUids)
+        internal static void CollectPackageUidsFromContent(string content, HashSet<string> result, HashSet<string> pluginHostUids)
         {
             if (string.IsNullOrEmpty(content) || result == null) return;
 
