@@ -3041,6 +3041,12 @@ namespace VPB
         /// <summary>True when multi-tag grid filter uses Isolate (all tags); false for Compound (any tag).</summary>
         internal bool UserTagFilterRequiresAllTags()
         {
+            return UserTagFilterRequiresAllTagsGlobal();
+        }
+
+        /// <summary>The global setting behind <see cref="UserTagFilterRequiresAllTags"/> (no panel needed).</summary>
+        internal static bool UserTagFilterRequiresAllTagsGlobal()
+        {
             try
             {
                 if (VPBConfig.Instance != null)
