@@ -1591,7 +1591,7 @@ namespace VPB
         }
 
         // First existing URL slot wins so merge updates one live plugin instead of appending a duplicate.
-        private Dictionary<string, string> GetTargetPluginUrlToKey()
+        private static Dictionary<string, string> GetTargetPluginUrlToKey(Atom importSidebarTargetAtom)
         {
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (importSidebarTargetAtom == null) return map;
@@ -1617,7 +1617,7 @@ namespace VPB
         }
 
         // VaM compacts plugin slots during merge, so appended sources start at target count rather than highest slot.
-        private int GetTargetPluginCount()
+        private static int GetTargetPluginCount(Atom importSidebarTargetAtom)
         {
             if (importSidebarTargetAtom == null) return 0;
             try
@@ -2215,17 +2215,54 @@ namespace VPB
                 return;
             }
 
+            ApplyImportSlice(type, presetJSON, importSidebarSourceScene, importSidebarTargetAtom, sourceHostUid,
+                new ImportSliceOptions
+                {
+                    SuppressClothingLoad = importSidebarSuppressClothingLoad,
+                    OnlySuppressRealClothing = importSidebarOnlySuppressRealClothing,
+                    MergeClothingOrHair = importSidebarMergeClothingOrHair,
+                    SubToggles = importSidebarSubToggles,
+                    PluginKeys = importSidebarPickPlugins ? importSidebarSelectedPluginKeys : null,
+                    ClearExistingPlugins = importSidebarClearExistingPlugins,
+                    MigratePluginUIDs = importSidebarMigratePluginUIDs,
+                    SourceAtomId = importSidebarSourceAtomId,
+                    SuppressScale = importSidebarSuppressScale,
+                    DeleteTargetCUAs = importSidebarDeleteTargetCUAs ? (Action<Atom>)DeleteTargetLinkedCUAs : null,
+                });
+        }
+
+        /// <summary>The import sidebar's options for one part, so the sidebar and VPB's MCP import share one apply.</summary>
+        internal sealed class ImportSliceOptions
+        {
+            public bool SuppressClothingLoad;
+            public bool OnlySuppressRealClothing = true;
+            public bool MergeClothingOrHair;
+            public SubToggleOptions SubToggles = SubToggleOptions.AllOn();
+            /// <summary>Plugin keys to import; null imports every plugin of the source.</summary>
+            public ICollection<string> PluginKeys;
+            public bool ClearExistingPlugins;
+            public bool MigratePluginUIDs;
+            public string SourceAtomId;
+            public bool SuppressScale;
+            /// <summary>Deletes the target's linked CUAs after an Appearance import; null keeps them.</summary>
+            public Action<Atom> DeleteTargetCUAs;
+        }
+
+        /// <summary>Applies one part of a source Person (presetJSON, a fresh copy) to the target, as the sidebar's Apply does.</summary>
+        internal static void ApplyImportSlice(VpbResourceType type, JSONClass presetJSON, FileEntry importSidebarSourceScene,
+            Atom importSidebarTargetAtom, string sourceHostUid, ImportSliceOptions o)
+        {
             string storableOverride = ResolveStorableOverrideForType(type);
 
             // Gallery drag-drop mode is unrelated to sidebar intent, so OFF must load source clothing.
             ClothingApplyMode mode;
             if (type == VpbResourceType.Appearance)
-                mode = importSidebarSuppressClothingLoad
+                mode = o.SuppressClothingLoad
                     ? ClothingApplyMode.Keep
                     : ClothingApplyMode.Replace;
             else if (type == VpbResourceType.Clothing || type == VpbResourceType.Hair)
             {
-                mode = importSidebarMergeClothingOrHair ? ClothingApplyMode.Merge : ClothingApplyMode.Replace;
+                mode = o.MergeClothingOrHair ? ClothingApplyMode.Merge : ClothingApplyMode.Replace;
             }
             else
             {
@@ -2234,7 +2271,7 @@ namespace VPB
 
             // LoadPreset has no subToggles param: prune opted-out sub-trees here, on the fresh deep copy
             // from BuildPresetJSONForCurrentSelection (never the cached scene JSON).
-            presetJSON = VpbImportSubToggleFilter.FilterForType(presetJSON, type, importSidebarSubToggles);
+            presetJSON = VpbImportSubToggleFilter.FilterForType(presetJSON, type, o.SubToggles);
             // A null here would make LoadPreset fall through to reading the whole scene file and applying every atom.
             if (presetJSON == null)
             {
@@ -2245,15 +2282,7 @@ namespace VPB
             // Plugin manager needs a plugin-only preset shape because full Person JSON does not import plugin state reliably.
             if (type == VpbResourceType.Plugins)
             {
-                ICollection<string> keys;
-                if (importSidebarPickPlugins)
-                {
-                    keys = importSidebarSelectedPluginKeys;
-                }
-                else
-                {
-                    keys = AllSourcePluginKeys(presetJSON);
-                }
+                ICollection<string> keys = o.PluginKeys ?? AllSourcePluginKeys(presetJSON);
                 JSONClass pluginSlice = VpbImport.BuildSelectedPluginsSlice(presetJSON, keys);
                 if (pluginSlice == null)
                 {
@@ -2263,25 +2292,25 @@ namespace VPB
                 presetJSON = pluginSlice;
 
                 // Existing URLs remap to live slots and only new URLs append, preventing duplicate plugins during merge.
-                if (importSidebarClearExistingPlugins)
+                if (o.ClearExistingPlugins)
                 {
                     mode = ClothingApplyMode.Replace;
                 }
                 else
                 {
                     mode = ClothingApplyMode.Merge;
-                    int startNumber = GetTargetPluginCount();
-                    VpbImport.MergePluginSliceKeys(presetJSON, startNumber, GetTargetPluginUrlToKey());
+                    int startNumber = GetTargetPluginCount(importSidebarTargetAtom);
+                    VpbImport.MergePluginSliceKeys(presetJSON, startNumber, GetTargetPluginUrlToKey(importSidebarTargetAtom));
                 }
 
                 // Issue #66: rewrite plugin self-references (e.g. trigger receiverAtom) from the source
                 // atom uid to the target atom uid so they don't break when the names differ. Opt-in.
-                if (importSidebarMigratePluginUIDs
+                if (o.MigratePluginUIDs
                     && importSidebarTargetAtom != null
-                    && !string.IsNullOrEmpty(importSidebarSourceAtomId))
+                    && !string.IsNullOrEmpty(o.SourceAtomId))
                 {
                     VPB.src.util.JSONExtensions.ReplaceAtomUidReferencesMutable(
-                        presetJSON, importSidebarSourceAtomId, importSidebarTargetAtom.uid);
+                        presetJSON, o.SourceAtomId, importSidebarTargetAtom.uid);
                 }
             }
 
@@ -2339,8 +2368,8 @@ namespace VPB
 
             // Clothing suppression keeps target garments but imports source cosmetics so appearance layers are not lost.
             if (dispatchType == VpbResourceType.Appearance
-                && importSidebarSuppressClothingLoad
-                && importSidebarOnlySuppressRealClothing)
+                && o.SuppressClothingLoad
+                && o.OnlySuppressRealClothing)
             {
                 try { ClothingLoadingUtils.RemoveClothingByWearClass(importSidebarTargetAtom, ClothingLoadingUtils.ClothingWearClass.Cosmetic); }
                 catch (System.Exception ex) { LogUtil.LogWarning("[VPB import] disable target non-real clothing failed: " + ex.Message); }
@@ -2364,15 +2393,15 @@ namespace VPB
                 resourceType: dispatchType,
                 clothingMode: mode,
                 presetJC: presetJSON,
-                suppressRoot: importSidebarSubToggles.SuppressRootNodeLoad,
+                suppressRoot: o.SubToggles.SuppressRootNodeLoad,
                 storableNameOverride: storableOverride,
                 skipDependencyPrewarm: true,
-                suppressScaleChange: importSidebarSuppressScale);
+                suppressScaleChange: o.SuppressScale);
 
             // Delete-then-import = replace: removing the target's existing CUAs before spawning the new ones means
             // delete only catches pre-existing atoms, and import + delete compose into "replace".
-            if (type == VpbResourceType.Appearance && importSidebarDeleteTargetCUAs)
-                DeleteTargetLinkedCUAs(importSidebarTargetAtom);
+            if (type == VpbResourceType.Appearance && o.DeleteTargetCUAs != null)
+                o.DeleteTargetCUAs(importSidebarTargetAtom);
         }
 
         // Reads the whole source scene (CUAs are separate atoms) and spawns each person-linked CUA as a native atom.
@@ -2717,7 +2746,7 @@ namespace VPB
 
         // Rebuild the target Person's clothing + hair catalogs so items from packages the slice prewarm just
         // registered (and loose CUA-converted clothing) resolve on apply instead of reporting "is missing".
-        private void RefreshTargetClothingAndHairCatalog(Atom target)
+        private static void RefreshTargetClothingAndHairCatalog(Atom target)
         {
             if (target == null) return;
             try
@@ -2791,7 +2820,7 @@ namespace VPB
             }
         }
 
-        private JSONClass WrapSourceAtomFromScene(JSONClass scene, string atomId)
+        internal static JSONClass WrapSourceAtomFromScene(JSONClass scene, string atomId)
         {
             if (scene == null) return null;
             JSONArray atoms = scene["atoms"] != null ? scene["atoms"].AsArray : null;

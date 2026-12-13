@@ -3964,7 +3964,7 @@ namespace VPB
             }
         }
 
-        private Action CaptureAtomSnapshotAction(Atom atom)
+        internal static Action CaptureAtomSnapshotAction(Atom atom)
         {
             if (atom == null) return null;
             string atomUid = null;
