@@ -303,7 +303,8 @@ namespace VPB.src.util
             bool relativeToTargetPerson,
             bool skipExistingInScene,
             Dictionary<string, string> uidRemap,
-            Dictionary<string, Dictionary<string, string>> receiverRemapByUid)
+            Dictionary<string, Dictionary<string, string>> receiverRemapByUid,
+            Dictionary<string, string> liveIdSink = null)
         {
             if (sourceScene == null || selectedIds == null || selectedIds.Count == 0)
             {
@@ -336,7 +337,7 @@ namespace VPB.src.util
                 yield return ImportSelectedAtomsCore(
                     sourceScene, sourcePersonAtomId, targetPerson, sourceHostUid,
                     selectedIds, relativeToTargetPerson, skipExistingInScene,
-                    uidRemap, receiverRemapByUid);
+                    uidRemap, receiverRemapByUid, liveIdSink);
             }
             finally
             {
@@ -1105,7 +1106,8 @@ namespace VPB.src.util
             bool relativeToTargetPerson,
             bool skipExistingInScene,
             Dictionary<string, string> uidRemap,
-            Dictionary<string, Dictionary<string, string>> receiverRemapByUid)
+            Dictionary<string, Dictionary<string, string>> receiverRemapByUid,
+            Dictionary<string, string> liveIdSink)
         {
             JSONArray atoms = sourceScene["atoms"] != null ? sourceScene["atoms"].AsArray : null;
             if (atoms == null)
@@ -1156,6 +1158,10 @@ namespace VPB.src.util
                     yield return CUAAtomImporter.ImportSelectedCUAsAsAtoms(
                         sourceScene, sourcePersonAtomId, targetPerson, sourceHostUid,
                         cuaIds, relativeToTargetPerson, replaceExisting: false, liveIdSink: cuaLiveIds);
+                    // Source id -> live id of each atom this import spawns, for a caller that must know exactly
+                    // what it added (VPB's MCP undo); null from the sidebar.
+                    if (liveIdSink != null)
+                        foreach (KeyValuePair<string, string> kv in cuaLiveIds) liveIdSink[kv.Key] = kv.Value;
                 }
                 else
                 {
@@ -1208,6 +1214,9 @@ namespace VPB.src.util
                         LogAtom("idMap '" + id + "' -> '" + liveId + "'");
                 }
             }
+
+            if (liveIdSink != null)
+                foreach (KeyValuePair<string, string> kv in idMap) liveIdSink[kv.Key] = kv.Value;
 
             var parentLiveIds = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (KeyValuePair<string, string> kv in cuaLiveIds)
