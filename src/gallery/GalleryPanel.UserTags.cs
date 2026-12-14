@@ -50,6 +50,12 @@ namespace VPB
         /// <summary>SQLite row identity for <c>gallery_item_user_tag</c>: vars use pkg_uid + internal path; loose Custom/Saves files use <see cref="VpbLocalDatabase.GalleryUserTagLoosePkgUid"/> + normalized path.</summary>
         private bool TryGetGalleryRowKeysForUserTags(FileEntry fe, out string pkgUid, out string internalPath)
         {
+            return GalleryRowKeysForUserTags(fe, out pkgUid, out internalPath);
+        }
+
+        /// <summary>The (pkg_uid, internal_path) VPB keys an entry's user tags by; no panel needed.</summary>
+        internal static bool GalleryRowKeysForUserTags(FileEntry fe, out string pkgUid, out string internalPath)
+        {
             pkgUid = "";
             internalPath = "";
             if (fe == null) return false;
