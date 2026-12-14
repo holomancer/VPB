@@ -391,6 +391,7 @@ namespace VPB.src.util
                 {
                     yield return sc.AddAtomByType(type, uid);
                     atom = sc.GetAtomByUid(uid);
+                    if (atom != null) SceneAtomImporter.NoteSpawned(uid);
                 }
                 if (atom == null)
                 {
